@@ -1,0 +1,35 @@
+name: Collect 7001 Seat Data
+
+on:
+  schedule:
+    - cron: "55 21 * * *"   # 매일 06:55 KST (21:55 UTC)
+  workflow_dispatch:        # 수동 테스트용
+
+permissions:
+  contents: write
+
+jobs:
+  collect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - run: pip install requests
+
+      - name: Run collector
+        env:
+          DATA_GO_KR_KEY: ${{ secrets.DATA_GO_KR_KEY }}
+        run: python collect_7001.py
+
+      - name: Commit CSV results
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add raw_7001.csv arrivals_7001.csv 2>/dev/null || true
+          git diff --cached --quiet || git commit -m "chore: update 7001 seat data"
+          git push
