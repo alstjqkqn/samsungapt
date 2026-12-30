@@ -11,8 +11,14 @@ SERVICE_KEY = unquote(os.environ["DATA_GO_KR_KEY"].strip())
 MOBILE_NO = "04012"      # 삼성2차아파트
 ROUTE_ID = "200000119"   # 수원 7001번
 
-STATION_URL = "https://apis.data.go.kr/6410000/busstationservice/v2/getBusStationListv2"
-ARRIVAL_URL = "https://apis.data.go.kr/6410000/busarrivalservice/v2/getBusArrivalListv2"
+STATION_URLS = [
+    "https://apis.data.go.kr/6410000/busstationservice/v2/getBusStationListv2",
+    "http://apis.data.go.kr/6410000/busstationservice/v2/getBusStationListv2",
+]
+ARRIVAL_URLS = [
+    "https://apis.data.go.kr/6410000/busarrivalservice/v2/getBusArrivalListv2",
+    "http://apis.data.go.kr/6410000/busarrivalservice/v2/getBusArrivalListv2",
+]
 
 RAW_CSV = Path("raw_7001.csv")
 ARR_CSV = Path("arrivals_7001.csv")
@@ -31,14 +37,28 @@ def append_row(path: Path, row: list):
         csv.writer(f).writerow(row)
 
 
+def get_json_with_retry(urls: list[str], params: dict, retries: int = 3) -> dict:
+    last_err = None
+    for attempt in range(1, retries + 1):
+        for url in urls:
+            try:
+                r = requests.get(url, params=params, timeout=30)
+                r.raise_for_status()
+                return r.json()
+            except Exception as e:
+                last_err = e
+                print(f"요청 실패 (시도 {attempt}/{retries}, {url.split(':')[0]}): {e}", flush=True)
+        if attempt < retries:
+            time.sleep(5)
+    raise RuntimeError(f"모든 API 요청 실패: {last_err}")
+
+
 def get_station_id() -> str:
-    r = requests.get(
-        STATION_URL,
-        params={"serviceKey": SERVICE_KEY, "keyword": MOBILE_NO, "format": "json"},
-        timeout=15,
+    data = get_json_with_retry(
+        STATION_URLS,
+        {"serviceKey": SERVICE_KEY, "keyword": MOBILE_NO, "format": "json"},
     )
-    r.raise_for_status()
-    items = r.json()["response"]["msgBody"]["busStationList"]
+    items = data["response"]["msgBody"]["busStationList"]
     if isinstance(items, dict):
         items = [items]
     for st in items:
@@ -49,13 +69,11 @@ def get_station_id() -> str:
 
 
 def fetch_7001(station_id: str) -> tuple[dict | None, list[str]]:
-    r = requests.get(
-        ARRIVAL_URL,
-        params={"serviceKey": SERVICE_KEY, "stationId": station_id, "format": "json"},
-        timeout=15,
+    data = get_json_with_retry(
+        ARRIVAL_URLS,
+        {"serviceKey": SERVICE_KEY, "stationId": station_id, "format": "json"},
     )
-    r.raise_for_status()
-    body = r.json()["response"].get("msgBody") or {}
+    body = data["response"].get("msgBody") or {}
     items = body.get("busArrivalList") or []
     if isinstance(items, dict):
         items = [items]
