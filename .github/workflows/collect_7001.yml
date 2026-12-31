@@ -1,8 +1,6 @@
 name: Collect 7001 Seat Data
 
 on:
-  schedule:
-    - cron: "55 21 * * *"   # 매일 06:55 KST (21:55 UTC)
   workflow_dispatch:        # 수동 테스트용
 
 permissions:
